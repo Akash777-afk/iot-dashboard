@@ -38,8 +38,6 @@ master-dataset.csv
 # Python backend
 backend/.venv/
 backend/.env
-backend/.env.*
-!backend/.env.example
 __pycache__/
 *.py[cod]
 .pytest_cache/

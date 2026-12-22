@@ -9,15 +9,7 @@ import { Pagination } from '../../components/Pagination';
 import { DatasetInfoBar } from '../../components/DatasetInfoBar';
 import { icons } from '../../assets/icons';
 import { appletVersionInfo, toAppletUpdateDevice, type AppletUpdateDevice } from '../../data/simApplet';
-import {
-  queryDevices,
-  queryAllDevices,
-  getTotalRecords,
-  getAppletUpdateCount,
-  applyDeviceUpdates,
-  UI_ROW_CAP,
-} from '../../data/devices';
-import { bulkUpgradeApplet, canEdit, isApiAvailable, upgradeApplet } from '../../api/client';
+import { queryDevices, queryAllDevices, getTotalRecords, getAppletUpdateCount, UI_ROW_CAP } from '../../data/devices';
 import { useDataVersion } from '../../hooks/useDataVersion';
 import { downloadCsv } from '../../utils/csv';
 import { DefaultMappingContent } from '../DefaultMapping/DefaultMapping';
@@ -66,9 +58,6 @@ export function SimApplet() {
   const [modalDevice, setModalDevice] = useState<AppletUpdateDevice | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [savingBulk, setSavingBulk] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const editable = canEdit();
   const tableAnchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -103,50 +92,16 @@ export function SimApplet() {
     [pageRows, completedIds, rowsOwnedByThisPage]
   );
 
-  // With the backend online, upgrades are saved to the database and applied to the loaded
-  // records, so the device drops out of the "Update" query and the counts shrink on their own.
-  // In snapshot mode there's nowhere to save, so the old session-only bookkeeping is used.
-  const handleUpgradeComplete = async () => {
+  const handleUpgradeComplete = () => {
     if (!modalDevice) return;
-    const device = modalDevice;
+    setCompletedIds((prev) => new Set(prev).add(modalDevice.deviceId));
     setModalDevice(null);
-    if (!isApiAvailable()) {
-      setCompletedIds((prev) => new Set(prev).add(device.deviceId));
-      return;
-    }
-    setSaveError(null);
-    try {
-      const saved = await upgradeApplet(device.deviceId, appletVersionInfo.latestVersion);
-      applyDeviceUpdates([
-        { deviceId: saved.deviceId, changes: { applet: saved.applet, appletAction: saved.appletAction } },
-      ]);
-    } catch (err) {
-      setSaveError(`Could not save the upgrade for ${device.deviceId}: ${(err as Error).message}`);
-    }
   };
 
-  const handleBulkComplete = async (updatedCount: number) => {
+  const handleBulkComplete = (updatedCount: number) => {
+    setBulkCompletedCount((prev) => prev + updatedCount);
     setCurrentPage(1);
     setBulkModalOpen(false);
-    if (!isApiAvailable()) {
-      setBulkCompletedCount((prev) => prev + updatedCount);
-      return;
-    }
-    setSaveError(null);
-    setSavingBulk(true);
-    try {
-      const result = await bulkUpgradeApplet(updatedCount, appletVersionInfo.latestVersion);
-      applyDeviceUpdates(
-        result.deviceIds.map((deviceId) => ({
-          deviceId,
-          changes: { applet: result.targetVersion, appletAction: 'Check' as const },
-        }))
-      );
-    } catch (err) {
-      setSaveError(`Could not save the bulk update: ${(err as Error).message}`);
-    } finally {
-      setSavingBulk(false);
-    }
   };
 
   const handleExport = () => {
@@ -249,19 +204,12 @@ export function SimApplet() {
                 type="button"
                 className={styles.bulkUpdateButton}
                 onClick={() => setBulkModalOpen(true)}
-                disabled={updateAvailable === 0 || savingBulk || !editable}
-                title={editable ? undefined : 'Your account is read-only (viewer role)'}
+                disabled={updateAvailable === 0}
               >
                 <icons.layers className={styles.bulkUpdateIcon} />
-                {savingBulk ? 'Saving…' : 'Bulk Update'}
+                Bulk Update
               </button>
             </div>
-
-            {saveError && (
-              <p className={styles.saveError} role="alert">
-                {saveError}
-              </p>
-            )}
 
             <table className={styles.table}>
               <thead>
@@ -289,13 +237,7 @@ export function SimApplet() {
                     </td>
                     <td>
                       {d.action === 'Update' ? (
-                        <button
-                          type="button"
-                          className={styles.updateButton}
-                          onClick={() => setModalDevice(d)}
-                          disabled={!editable}
-                          title={editable ? undefined : 'Your account is read-only (viewer role)'}
-                        >
+                        <button type="button" className={styles.updateButton} onClick={() => setModalDevice(d)}>
                           Update
                         </button>
                       ) : (

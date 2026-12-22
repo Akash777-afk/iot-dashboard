@@ -1,9 +1,7 @@
 import { createContext, useContext } from 'react';
-import type { AuthUser } from '../api/client';
 
 export interface AuthContextValue {
   authenticated: boolean;
-  user: AuthUser | null;
   logout: () => void;
 }
 

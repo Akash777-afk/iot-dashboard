@@ -1,5 +1,4 @@
 import { useState, type FormEvent, type SVGProps } from 'react';
-import { ApiError, login, type AuthUser } from '../../api/client';
 import { CircuitBackground } from '../../components/CircuitBackground';
 import { tierOneLogo } from '../../assets/icons';
 import styles from './Login.module.css';
@@ -61,35 +60,23 @@ function EyeOffIcon(props: IconProps) {
 }
 
 interface LoginProps {
-  onLogin: (user: AuthUser) => void;
-  /** Why the user landed here, e.g. their session expired. */
-  notice?: string | null;
+  onLogin: () => void;
 }
 
-export function Login({ onLogin, notice }: LoginProps) {
+export function Login({ onLogin }: LoginProps) {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
-    if (!userId.trim() || !password) {
+    if (!userId.trim() || !password.trim()) {
       setError('Enter your user ID and password to continue.');
       return;
     }
     setError('');
-    setSubmitting(true);
-    try {
-      const user = await login(userId.trim(), password);
-      onLogin(user);
-    } catch (err) {
-      setPassword('');
-      setError(err instanceof ApiError ? err.message : 'Sign-in failed. Please try again.');
-      setSubmitting(false);
-    }
+    onLogin();
   };
 
   return (
@@ -105,17 +92,7 @@ export function Login({ onLogin, notice }: LoginProps) {
         <h1 className={styles.title}>IoT Observability</h1>
         <p className={styles.subtitle}>Sign in to monitor devices, SIM Applets and network health.</p>
 
-        {error ? (
-          <p className={styles.errorMessage} role="alert">
-            {error}
-          </p>
-        ) : (
-          notice && (
-            <p className={styles.noticeMessage} role="status">
-              {notice}
-            </p>
-          )
-        )}
+        {error && <p className={styles.errorMessage}>{error}</p>}
 
         <form className={styles.form} onSubmit={handleSubmit} noValidate>
           <label className={styles.field}>
@@ -156,8 +133,8 @@ export function Login({ onLogin, notice }: LoginProps) {
             </div>
           </label>
 
-          <button type="submit" className={styles.submitButton} disabled={submitting}>
-            {submitting ? 'Signing in…' : 'Log In'}
+          <button type="submit" className={styles.submitButton}>
+            Log In
           </button>
         </form>
 

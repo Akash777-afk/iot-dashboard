@@ -1,19 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import {
-  DEMO_MODE,
-  canEdit,
-  getDeviceHistory,
-  isApiAvailable,
-  updateDevice,
-  type DeviceHistoryEntry,
-} from '../../api/client';
 import { AppLayout } from '../../layout/AppLayout';
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { MeasurementCard } from '../../components/MeasurementCard';
 import { SecurityStatusModal } from '../../components/SecurityStatusModal';
 import {
-  applyDeviceUpdates,
   getDeviceById,
   getCustomerDisplayName,
   DEVICE_STATUS_TONE,
@@ -45,72 +36,6 @@ function formatMeasurement(value: number | null, unit: string): string {
   return value === null ? '—' : `${value} ${unit}`;
 }
 
-const HISTORY_FIELD_LABEL: Record<string, string> = {
-  status: 'Status',
-  security: 'Security',
-  applet: 'Applet version',
-};
-
-/** Audit trail from the backend's device_status_history table. `reloadKey` bumps after a save. */
-function DeviceHistoryCard({ deviceId, reloadKey }: { deviceId: string; reloadKey: number }) {
-  const online = isApiAvailable();
-  const [entries, setEntries] = useState<DeviceHistoryEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!online) return;
-    let cancelled = false;
-    setError(null);
-    getDeviceHistory(deviceId)
-      .then((rows) => !cancelled && setEntries(rows))
-      .catch((err: Error) => !cancelled && setError(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [deviceId, reloadKey, online]);
-
-  let body;
-  if (!online)
-    body = (
-      <p className={styles.historyEmpty}>
-        {DEMO_MODE
-          ? "History isn't recorded in demo mode."
-          : 'History is unavailable while the backend is offline.'}
-      </p>
-    );
-  else if (error) body = <p className={styles.saveError}>Could not load history: {error}</p>;
-  else if (!entries) body = <p className={styles.historyEmpty}>Loading…</p>;
-  else if (entries.length === 0) body = <p className={styles.historyEmpty}>No changes recorded for this device yet.</p>;
-  else
-    body = (
-      <ul className={styles.historyList}>
-        {entries.map((e) => (
-          <li key={e.id} className={styles.historyItem}>
-            <div className={styles.historyChange}>
-              {HISTORY_FIELD_LABEL[e.field] ?? e.field}: {e.oldValue ?? '—'} → {e.newValue}
-            </div>
-            <div className={styles.historyMeta}>
-              {new Date(e.changedAt).toLocaleString()} · {e.changedBy}
-              {e.note ? ` · ${e.note}` : ''}
-            </div>
-          </li>
-        ))}
-      </ul>
-    );
-
-  return (
-    <div className={styles.card}>
-      <div className={styles.cardHeader}>
-        <div className={styles.cardHeaderTextBlock}>
-          <h2 className={styles.cardTitle}>Change History</h2>
-          <p className={styles.cardSubtitle}>Status, security and applet changes saved to the database.</p>
-        </div>
-      </div>
-      {body}
-    </div>
-  );
-}
-
 export function DeviceDetail() {
   const { deviceId } = useParams<{ deviceId: string }>();
   const navigate = useNavigate();
@@ -123,10 +48,6 @@ export function DeviceDetail() {
 
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | undefined>(record?.security);
   const [isSecurityModalOpen, setSecurityModalOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [historyReloadKey, setHistoryReloadKey] = useState(0);
-  const editable = canEdit();
 
   if (!record || !securityStatus) {
     return (
@@ -159,25 +80,9 @@ export function DeviceDetail() {
   const compatibility = record.appletAction === 'Update' ? 'Compatible' : 'Up to Date';
   const compatibilityTone: BadgeTone = record.appletAction === 'Update' ? 'amber' : 'green';
 
-  const handleConfirmSecurityChange = async (status: SecurityStatus) => {
+  const handleConfirmSecurityChange = (status: SecurityStatus) => {
+    setSecurityStatus(status);
     setSecurityModalOpen(false);
-    setSaveError(null);
-    if (!isApiAvailable()) {
-      // Snapshot mode: nothing to save to — keep the old on-screen-only behaviour.
-      setSecurityStatus(status);
-      return;
-    }
-    setSaving(true);
-    try {
-      const saved = await updateDevice(record.deviceId, { security: status });
-      applyDeviceUpdates([{ deviceId: saved.deviceId, changes: { security: saved.security } }]);
-      setSecurityStatus(saved.security);
-      setHistoryReloadKey((k) => k + 1);
-    } catch (err) {
-      setSaveError(`Could not save security status: ${(err as Error).message}`);
-    } finally {
-      setSaving(false);
-    }
   };
 
   return (
@@ -311,14 +216,8 @@ export function DeviceDetail() {
             </div>
 
             <div className={styles.actionRow}>
-              <button
-                type="button"
-                className={styles.primaryButton}
-                onClick={() => setSecurityModalOpen(true)}
-                disabled={saving || !editable}
-                title={editable ? undefined : 'Your account is read-only (viewer role)'}
-              >
-                {saving ? 'Saving…' : 'Change Security Status'}
+              <button type="button" className={styles.primaryButton} onClick={() => setSecurityModalOpen(true)}>
+                Change Security Status
               </button>
               <button
                 type="button"
@@ -328,10 +227,7 @@ export function DeviceDetail() {
                 View Security
               </button>
             </div>
-            {saveError && <p className={styles.saveError}>{saveError}</p>}
           </div>
-
-          <DeviceHistoryCard deviceId={record.deviceId} reloadKey={historyReloadKey} />
         </div>
       </div>
 
