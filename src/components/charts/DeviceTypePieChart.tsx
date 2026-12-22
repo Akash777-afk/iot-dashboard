@@ -17,6 +17,9 @@ export interface DeviceTypePieSlice {
 
 interface DeviceTypePieChartProps {
   slices: DeviceTypePieSlice[];
+  /** Tooltip label for a slice's value — defaults to the Analytics worst-performing wording. */
+  valueLabel?: string;
+  ariaLabel?: string;
 }
 
 /**
@@ -25,7 +28,11 @@ interface DeviceTypePieChartProps {
  * draws a stroked ring and always has a hole) rather than bolting a "solid
  * mode" onto it.
  */
-export function DeviceTypePieChart({ slices }: DeviceTypePieChartProps) {
+export function DeviceTypePieChart({
+  slices,
+  valueLabel = 'Worst-performing devices',
+  ariaLabel = 'Worst-performing devices by device type pie chart',
+}: DeviceTypePieChartProps) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
   const rawTotal = slices.reduce((sum, s) => sum + s.value, 0);
@@ -35,7 +42,7 @@ export function DeviceTypePieChart({ slices }: DeviceTypePieChartProps) {
   if (rawTotal === 0) {
     return (
       <div className={styles.chartWrap} style={{ width: SIZE + 10, flexShrink: 0 }}>
-        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={styles.donutSvg} role="img" aria-label="Worst-performing devices by device type pie chart">
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={styles.donutSvg} role="img" aria-label={ariaLabel}>
           <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="none" stroke="var(--color-divider)" strokeWidth={1.5} />
           <text x={CENTER} y={CENTER - 5} textAnchor="middle" className={styles.donutCenterCaption}>
             No worst-performing
@@ -68,7 +75,7 @@ export function DeviceTypePieChart({ slices }: DeviceTypePieChartProps) {
 
   return (
     <div className={styles.chartWrap} style={{ width: SIZE + 10, flexShrink: 0 }}>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={styles.donutSvg} role="img" aria-label="Worst-performing devices by device type pie chart">
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={styles.donutSvg} role="img" aria-label={ariaLabel}>
         {visible.length === 1 ? (
           <circle
             cx={CENTER}
@@ -108,7 +115,7 @@ export function DeviceTypePieChart({ slices }: DeviceTypePieChartProps) {
       {hovered && (
         <div className={styles.tooltip} style={{ left: `${tooltipPos.xPct}%`, top: `${tooltipPos.yPct}%` }}>
           <div className={styles.tooltipValue}>{hovered.slice.label}</div>
-          <div className={styles.tooltipLabel}>Worst-performing devices: {hovered.slice.value.toLocaleString()}</div>
+          <div className={styles.tooltipLabel}>{valueLabel}: {hovered.slice.value.toLocaleString()}</div>
           <div className={styles.tooltipLabel}>Share: {((hovered.slice.value / total) * 100).toFixed(0)}%</div>
           {(hovered.slice.critical > 0 || hovered.slice.warning > 0) && (
             <div className={styles.tooltipLabel}>

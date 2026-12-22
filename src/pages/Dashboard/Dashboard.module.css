@@ -109,11 +109,17 @@
   }
 }
 
-/* IoT Fleet Overview — 2x2 balanced grid, collapsing to a single column below 900px. */
+/* IoT Fleet Overview — 3x2 grid, dropping to 2 columns below 1280px and a single column below 900px. */
 .fleetGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
+}
+
+@media (max-width: 1280px) {
+  .fleetGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
@@ -124,7 +130,8 @@
 
 .fleetCard {
   background: var(--color-white);
-  border: 1px solid var(--color-divider);
+  /* Divider token darkened 10% so the card edges read more clearly against the white container. */
+  border: 1px solid color-mix(in srgb, var(--color-divider), black 10%);
   border-radius: var(--radius-card);
   padding: 15px;
   min-width: 0;
@@ -149,6 +156,12 @@
   color: var(--color-primary-navy);
 }
 
+/* Some shared icons (deviceMonitor, layers) hard-code their stroke color; force every stroked
+   shape to currentColor so all six card icons share the same navy without changing the icons app-wide. */
+.fleetCardIcon [stroke]:not([stroke='none']) {
+  stroke: currentColor;
+}
+
 .fleetCardSubtitle {
   margin: 4.5px 0 15px;
   font-size: var(--font-size-sm);
@@ -158,6 +171,27 @@
 /* Module 3 — Device Status Distribution */
 .statusChart {
   margin-bottom: 9px;
+}
+
+/* Four equal columns so each entry sits under its own bar and never wraps 3+1; drops to 2x2 on phones. */
+.statusLegend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 6px;
+}
+
+.statusLegend .distributionLegendItem {
+  min-width: 0;
+}
+
+.statusLegend .legendLabel {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .statusLegend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Shared distribution legend — used by Device Status Distribution and Security Posture */
@@ -230,7 +264,7 @@
 }
 
 .barListLabel {
-  flex: 0 0 172px;
+  flex: 0 0 150px;
   font-size: var(--font-size-base);
   color: var(--color-text-primary);
   font-weight: 600;
@@ -331,6 +365,76 @@
   font-weight: 600;
 }
 
+/* Module 5 — Regional Footprint — seven-city legend stacked beside the donut. */
+.regionLegend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.regionLegendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-base);
+  color: var(--color-text-primary);
+}
+
+.regionLegendItem .legendValue {
+  margin-left: auto;
+}
+
+/* Module 6 — Network Signal Quality */
+.signalSummary {
+  display: flex;
+  gap: 30px;
+  margin-bottom: 18px;
+}
+
+.signalSummary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.signalSummaryValue {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.signalSummaryCaption {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.stackedBar {
+  display: flex;
+  gap: 3px;
+  height: 14px;
+  margin-bottom: 18px;
+}
+
+.stackedBarSegment {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 380ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.signalLegend {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
 /* Module 1 — Security Posture */
 .donutLayout {
   display: flex;
@@ -355,11 +459,6 @@
   /* Long type names ellipsize here; the full name stays in the label's title tooltip. */
   .barListLabel {
     flex-basis: 110px;
-  }
-
-  /* Two legend entries per row, so the 4-item status legend wraps as 2x2 instead of 3+1. */
-  .distributionLegendItem {
-    flex-basis: calc(50% - 9px);
   }
 }
 
