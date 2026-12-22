@@ -589,6 +589,29 @@ export function loadMasterRecords(records: MasterRecord[]): void {
   notifyDataChange();
 }
 
+export type DeviceFieldUpdate = Partial<Pick<MasterRecord, 'status' | 'security' | 'applet' | 'appletAction'>>;
+
+/**
+ * Applies changes the backend has already saved to the in-memory records, then refreshes every
+ * count/chart once. Avoids re-downloading the whole dataset after each write. Unknown IDs are
+ * skipped. Returns how many records changed.
+ */
+export function applyDeviceUpdates(updates: Array<{ deviceId: string; changes: DeviceFieldUpdate }>): number {
+  if (!uploadedRecords || updates.length === 0) return 0;
+  let applied = 0;
+  for (const { deviceId, changes } of updates) {
+    const record = getDeviceById(deviceId);
+    if (!record) continue;
+    Object.assign(record, changes);
+    applied++;
+  }
+  if (applied > 0) {
+    invalidateCaches();
+    notifyDataChange();
+  }
+  return applied;
+}
+
 /** Reverts to the default generated dataset. */
 export function resetToDefaultDataset(): void {
   uploadedRecords = null;
