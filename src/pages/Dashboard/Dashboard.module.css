@@ -173,19 +173,26 @@
   margin-bottom: 9px;
 }
 
-/* 2x2 grid: four columns left "Out of Reach" colliding with "Blacklisted" in a one-third-width card. */
+/* Four columns, one per bar; labels 1px under the base size so "Out of Reach" fits beside "Blacklisted". */
 .statusLegend {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 6px;
 }
 
 .statusLegend .distributionLegendItem {
   min-width: 0;
+  font-size: calc(var(--font-size-base) - 1px);
 }
 
 .statusLegend .legendLabel {
   white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .statusLegend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Shared distribution legend — used by Device Status Distribution and Security Posture */
