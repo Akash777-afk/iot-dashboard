@@ -228,6 +228,11 @@
   font-weight: 600;
 }
 
+.updateButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .checkButton {
   padding: 6px 12px;
   border-radius: var(--radius-control);
@@ -263,4 +268,14 @@
     display: block;
     overflow-x: auto;
   }
+}
+
+.saveError {
+  margin: 0 0 12px;
+  padding: 7.5px 10.5px;
+  border-radius: var(--radius-control);
+  background: var(--color-status-red-bg);
+  color: var(--color-status-red);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
 }

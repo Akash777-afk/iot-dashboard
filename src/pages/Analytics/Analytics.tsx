@@ -1,5 +1,4 @@
 import { useMemo, useState, type SVGProps } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '../../layout/AppLayout';
 import { icons } from '../../assets/icons';
 import { SortSelect } from '../../components/SortSelect';
@@ -36,7 +35,6 @@ import {
   type CustomerName as DeviceCustomerName,
   type AnalyticsTimeRange,
 } from '../../data/devices';
-import { TabBar, type TabBarItem } from '../../components/TabBar';
 import { useDataVersion } from '../../hooks/useDataVersion';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useCategorySwapTransition } from '../../hooks/useCategorySwapTransition';
@@ -116,18 +114,6 @@ function ExpandIcon(props: IconProps) {
   );
 }
 
-// icons.chartBars (svgIcons.tsx) hardcodes a white stroke for the dark sidebar nav —
-// invisible on this light tab bar — so this local variant mirrors the other title
-// icons above with a plain currentColor stroke.
-function AnalyticsTabIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <path d="M2.25 15.75V10.5M9 15.75V6.75M15.75 15.75V2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M2.25 15.75H15.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 function AlertsBellIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
@@ -138,17 +124,6 @@ function AlertsBellIcon(props: IconProps) {
         strokeLinejoin="round"
       />
       <path d="M7.2 15C7.5 15.7 8.2 16.2 9 16.2C9.8 16.2 10.5 15.7 10.8 15" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function SparkleIcon(props: IconProps) {
-  return (
-    <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg" {...props}>
-      <path
-        d="M9 1.5L10.3 6.2C10.55 7.1 11.25 7.8 12.15 8.05L16.5 9.25L12.15 10.45C11.25 10.7 10.55 11.4 10.3 12.3L9 17L7.7 12.3C7.45 11.4 6.75 10.7 5.85 10.45L1.5 9.25L5.85 8.05C6.75 7.8 7.45 7.1 7.7 6.2L9 1.5Z"
-        fill="currentColor"
-      />
     </svg>
   );
 }
@@ -234,16 +209,7 @@ function sumHealthCounts(counts: Record<IssueCategory, number>): number {
   return counts.Critical + counts['Devices at Risk'] + counts['Healthy Devices'];
 }
 
-type AnalyticsViewId = 'dashboard' | 'ai-insights';
-
-const ANALYTICS_VIEW_TABS: Array<TabBarItem<AnalyticsViewId>> = [
-  { id: 'dashboard', label: 'Airtel IoT Analytics', icon: AnalyticsTabIcon },
-  { id: 'ai-insights', label: 'AI-Powered Insights', icon: SparkleIcon },
-];
-
 export function Analytics() {
-  const navigate = useNavigate();
-  const [analyticsView, setAnalyticsView] = useState<AnalyticsViewId>('dashboard');
   const [drillCircle, setDrillCircle] = useState<CircleId | null>(null);
   const [drillCustomer, setDrillCustomer] = useState<CustomerId | null>(null);
   const [selectedIssue, setSelectedIssue] = useState<NetworkIssue | null>(null);
@@ -580,24 +546,6 @@ export function Analytics() {
     return bins;
   }, [analyticsAggregate]);
 
-  // ---- AI-Powered Dynamic Analytics & Insights ----
-  // No LLM/AI backend exists yet. The query box and suggestion chips are fully
-  // real (typed text, chip-fill), but "Analyse" honestly reports that analysis
-  // isn't wired up yet rather than faking a response.
-  const AI_SUGGESTIONS = ['Highest customer impact by circle', 'Worst-performing cells', 'SMS fallback trend', 'Applet release comparison'];
-  const [aiQuery, setAiQuery] = useState('');
-  const [aiNote, setAiNote] = useState<string | null>(null);
-
-  const handleAiAnalyse = () => {
-    if (!aiQuery.trim()) return;
-    setAiNote("AI analysis isn't connected yet — this is a UI preview.");
-  };
-
-  const handleAiChipClick = (text: string) => {
-    setAiQuery(text);
-    setAiNote(null);
-  };
-
   const activeCircle = drillCircle ? CIRCLES.find((c) => c.id === drillCircle) : null;
   const activeCircleRows = drillCircle ? networkIssues.filter((i) => i.circle === drillCircle) : [];
   const activeCircleCustomerCount = new Set(activeCircleRows.map((r) => r.customer)).size;
@@ -608,10 +556,7 @@ export function Analytics() {
 
   return (
     <AppLayout section="SIM Applet Operations" page="Analytics" hideDashboardLink>
-      <TabBar tabs={ANALYTICS_VIEW_TABS} activeTab={analyticsView} onChange={setAnalyticsView} />
-
-      {analyticsView === 'dashboard' && (
-      <div key="dashboard-view" className={styles.viewFadeIn}>
+      <div className={styles.viewFadeIn}>
       <div className={styles.analyticsFilterBar}>
         <div className={styles.analyticsFilterField}>
           <span className={styles.analyticsFilterLabel}>Customer</span>
@@ -1144,58 +1089,6 @@ export function Analytics() {
 
       <p className={styles.pageFooter}>{analyticsFooter}</p>
       </div>
-      )}
-
-      {analyticsView === 'ai-insights' && (
-      <div key="ai-insights-view" className={styles.viewFadeIn}>
-      <div className={styles.aiSection}>
-        <div className={styles.aiHeaderRow}>
-          <div className={styles.aiTitleRow}>
-            <span className={styles.aiIconBadge}>
-              <SparkleIcon className={styles.aiTitleIcon} />
-            </span>
-            <div>
-              <h2 className={styles.aiTitle}>AI-Powered Dynamic Analytics &amp; Insights</h2>
-              <p className={styles.aiSubtitle}>Ask an analytical question across KPIs, devices, cells, customers, geography, or time.</p>
-            </div>
-          </div>
-          <button type="button" className={styles.aiDashboardButton} onClick={() => navigate('/')}>
-            Go to Dashboard
-          </button>
-        </div>
-
-        <div className={styles.aiSearchRow}>
-          <input
-            type="text"
-            className={styles.aiSearchInput}
-            value={aiQuery}
-            onChange={(e) => {
-              setAiQuery(e.target.value);
-              setAiNote(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAiAnalyse();
-            }}
-            placeholder="e.g. Show me the circles with the highest SMS fallback and customer impact"
-            aria-label="Ask an analytical question"
-          />
-          <button type="button" className={styles.aiAnalyseButton} onClick={handleAiAnalyse} title="Analyse" aria-label="Analyse">
-            <icons.arrowRight className={styles.aiAnalyseIcon} />
-          </button>
-        </div>
-
-        {aiNote && <p className={styles.aiNote}>{aiNote}</p>}
-
-        <div className={styles.aiChipsRow}>
-          {AI_SUGGESTIONS.map((text) => (
-            <button key={text} type="button" className={styles.aiChip} onClick={() => handleAiChipClick(text)}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
-      </div>
-      )}
 
       {activeCircle && (
         <AnalyticsDrillModal

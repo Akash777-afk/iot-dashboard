@@ -9,13 +9,66 @@ import {
   type TicketSeverity,
   type AppletAction,
 } from './devices';
+import { DATASET_EXPORT_URL, DEMO_MODE, authHeaders, handleUnauthorized, setApiAvailable } from '../api/client';
 
 // A deterministic stratified sample (Customer x City x Issue Category x Device Status) of the
 // real 1,000,000-row master dataset, reduced to exactly 100,114 rows — see
 // scripts/create-reduced-dataset.cjs and docs/dataset-reduction-validation.md for how it was
 // built and validated. Every row is a real, unmodified record from the source file; nothing
 // here is fabricated or padded.
-const DATASET_URL = `${import.meta.env.BASE_URL}master-dataset-100114.csv`;
+//
+// The live copy of that data now lives in PostgreSQL behind the FastAPI backend, which serves
+// it back in this exact CSV format (backend/app/routers/devices.py → export.csv). The static
+// file is kept only as a read-only fallback for when the backend isn't running.
+const STATIC_SNAPSHOT_URL = `${import.meta.env.BASE_URL}master-dataset-100114.csv`;
+
+export type DatasetSource = 'database' | 'snapshot';
+
+/** The server rejected the session — the user has to sign in again; don't fall back. */
+export class SessionExpiredError extends Error {}
+
+async function fetchText(url: string, headers?: Record<string, string>): Promise<string> {
+  const res = await fetch(url, { cache: 'no-store', headers });
+  if (res.status === 401) {
+    handleUnauthorized(res);
+    throw new SessionExpiredError('Session expired');
+  }
+  if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status}`);
+  // A proxy/dev server with no backend can answer 200 with index.html — reject anything non-CSV.
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.includes('csv') && !type.includes('text/plain')) {
+    throw new Error(`Unexpected content type from ${url}: ${type || 'none'}`);
+  }
+  return res.text();
+}
+
+/**
+ * Loads the dataset from the backend (the database is the source of truth), falling back to
+ * the bundled snapshot if the API can't be reached. Returns which one was used.
+ */
+export async function loadRealDataset(): Promise<DatasetSource> {
+  if (DEMO_MODE) {
+    // No backend in demo mode — go straight to the bundled snapshot.
+    parseAndLoad(await fetchText(STATIC_SNAPSHOT_URL));
+    setApiAvailable(false);
+    return 'snapshot';
+  }
+
+  let text: string;
+  let source: DatasetSource;
+  try {
+    text = await fetchText(DATASET_EXPORT_URL, authHeaders());
+    source = 'database';
+  } catch (err) {
+    if (err instanceof SessionExpiredError) throw err;
+    console.warn('Backend unavailable — falling back to the read-only CSV snapshot.', err);
+    text = await fetchText(STATIC_SNAPSHOT_URL);
+    source = 'snapshot';
+  }
+  parseAndLoad(text);
+  setApiAvailable(source === 'database');
+  return source;
+}
 
 /**
  * Parses the compact CSV produced by scripts/import-master-dataset.ts (then reduced by
@@ -24,10 +77,7 @@ const DATASET_URL = `${import.meta.env.BASE_URL}master-dataset-100114.csv`;
  * split(',') is safe because the preprocessing step splits "Locality, City" into two columns
  * up front, so no field in this file ever contains a comma.
  */
-export async function loadRealDataset(): Promise<void> {
-  const res = await fetch(DATASET_URL);
-  if (!res.ok) throw new Error(`Failed to fetch ${DATASET_URL}: ${res.status}`);
-  const text = await res.text();
+function parseAndLoad(text: string): void {
 
   const lines = text.split('\n');
   const records: MasterRecord[] = new Array(lines.length);

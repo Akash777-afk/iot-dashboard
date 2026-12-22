@@ -106,13 +106,16 @@ export function Devices() {
     tab?: DevicesTabId;
     statusFilter?: DeviceStatus;
     securityFilter?: SecurityStatus;
+    customerFilter?: CustomerName;
+    deviceTypeFilter?: DeviceTypeName;
+    locationFilter?: LocationName;
   } | null;
   const [activeTab, setActiveTab] = useState<DevicesTabId>(() => navState?.tab ?? 'onboarding');
 
   const [search, setSearch] = useState('');
-  const [customerFilter, setCustomerFilter] = useState<CustomerName | null>(null);
-  const [deviceTypeFilter, setDeviceTypeFilter] = useState<DeviceTypeName | null>(null);
-  const [locationFilter, setLocationFilter] = useState<LocationName | null>(null);
+  const [customerFilter, setCustomerFilter] = useState<CustomerName | null>(() => navState?.customerFilter ?? null);
+  const [deviceTypeFilter, setDeviceTypeFilter] = useState<DeviceTypeName | null>(() => navState?.deviceTypeFilter ?? null);
+  const [locationFilter, setLocationFilter] = useState<LocationName | null>(() => navState?.locationFilter ?? null);
   const [statusFilter, setStatusFilter] = useState<DeviceStatus | null>(() => navState?.statusFilter ?? null);
   const [securityFilter, setSecurityFilter] = useState<SecurityStatus | null>(() => navState?.securityFilter ?? null);
   const [currentPage, setCurrentPage] = useState(1);

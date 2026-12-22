@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthContext } from './context/AuthContext';
 import { Login } from './pages/Login/Login';
@@ -7,9 +7,17 @@ import { Devices } from './pages/Devices/Devices';
 import { DeviceDetail } from './pages/DeviceDetail/DeviceDetail';
 import { SimApplet } from './pages/SimApplet/SimApplet';
 import { Analytics } from './pages/Analytics/Analytics';
-import { loadRealDataset } from './data/realDataset';
-
-const AUTH_KEY = 'simAppletAuthenticated';
+import { Chatbot } from './components/Chatbot/Chatbot';
+import { loadRealDataset, SessionExpiredError, type DatasetSource } from './data/realDataset';
+import { resetToDefaultDataset } from './data/devices';
+import {
+  DEMO_MODE,
+  DEMO_USER,
+  clearSession,
+  getCurrentUser,
+  setUnauthorizedHandler,
+  type AuthUser,
+} from './api/client';
 
 function DatasetLoadingScreen({ error }: { error: string | null }) {
   return (
@@ -90,15 +98,80 @@ function FallbackDataBanner({ onRetry, retrying }: { onRetry: () => void; retryi
   );
 }
 
+/** Always shown in demo mode, so nobody mistakes it for the real, saved system. */
+function DemoModeBanner() {
+  return (
+    <div
+      role="status"
+      style={{
+        padding: '8px 18px',
+        background: '#dbeafe',
+        color: '#1e3a8a',
+        borderBottom: '1px solid #93c5fd',
+        fontSize: 13,
+        fontWeight: 600,
+        textAlign: 'center',
+      }}
+    >
+      Demo mode — sample data from the bundled snapshot, no sign-in. Changes you make aren't saved.
+    </div>
+  );
+}
+
+/** Shown when the backend couldn't be reached and the app fell back to the bundled CSV, so
+    nobody makes changes believing they're being saved. */
+function SnapshotModeBanner({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
+  return (
+    <div
+      role="status"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        flexWrap: 'wrap',
+        padding: '8px 18px',
+        background: '#fef3c7',
+        color: '#78350f',
+        borderBottom: '1px solid #fcd34d',
+        fontSize: 13,
+        fontWeight: 600,
+        textAlign: 'center',
+      }}
+    >
+      <span>Backend offline — showing a read-only snapshot. Changes you make won't be saved.</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={retrying}
+        style={{
+          border: '1px solid #d97706',
+          borderRadius: 6,
+          background: 'transparent',
+          color: '#78350f',
+          padding: '3px 10px',
+          fontSize: 12,
+          fontWeight: 700,
+          cursor: retrying ? 'default' : 'pointer',
+          opacity: retrying ? 0.6 : 1,
+        }}
+      >
+        {retrying ? 'Reconnecting…' : 'Reconnect'}
+      </button>
+    </div>
+  );
+}
+
 /** Retries the fetch+parse a couple of times before giving up — the dataset file is ~200MB,
     so a transient network/memory hiccup is more likely here than for typical page assets. */
-async function loadRealDatasetWithRetries(maxAttempts = 3): Promise<void> {
+async function loadRealDatasetWithRetries(maxAttempts = 3): Promise<DatasetSource> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      await loadRealDataset();
-      return;
+      return await loadRealDataset();
     } catch (err) {
+      // Retrying can't fix a rejected session — the user has to sign in again.
+      if (err instanceof SessionExpiredError) throw err;
       lastErr = err;
       console.error(`Master dataset load attempt ${attempt}/${maxAttempts} failed:`, err);
     }
@@ -108,19 +181,51 @@ async function loadRealDatasetWithRetries(maxAttempts = 3): Promise<void> {
 
 function App() {
   const navigate = useNavigate();
-  const [authenticated, setAuthenticated] = useState(() => sessionStorage.getItem(AUTH_KEY) === 'true');
+  // Restored from sessionStorage on refresh; null until someone signs in.
+  const [user, setUser] = useState<AuthUser | null>(() => (DEMO_MODE ? DEMO_USER : getCurrentUser()));
+  const authenticated = user !== null;
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [datasetReady, setDatasetReady] = useState(false);
   const [datasetError, setDatasetError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [datasetSource, setDatasetSource] = useState<DatasetSource | null>(null);
+  // Bumped on sign-out so a dataset download still in flight can't land after the user left.
+  const loadGeneration = useRef(0);
+
+  const signOut = useCallback(
+    (notice: string | null) => {
+      loadGeneration.current++;
+      clearSession();
+      resetToDefaultDataset(); // drop the real device data from memory
+      setUser(null);
+      setDatasetReady(false);
+      setDatasetSource(null);
+      setDatasetError(null);
+      setRetrying(false);
+      setLoginNotice(notice);
+      navigate('/login', { replace: true });
+    },
+    [navigate]
+  );
+
+  useEffect(() => {
+    setUnauthorizedHandler(signOut);
+    return () => setUnauthorizedHandler(null);
+  }, [signOut]);
 
   const attemptLoad = () => {
+    const generation = loadGeneration.current;
     loadRealDatasetWithRetries()
-      .then(() => {
+      .then((source) => {
+        if (generation !== loadGeneration.current) return;
+        setDatasetSource(source);
         setDatasetError(null);
         setDatasetReady(true);
         setRetrying(false);
       })
       .catch((err) => {
+        if (generation !== loadGeneration.current) return;
+        if (err instanceof SessionExpiredError) return; // the unauthorized handler already signed out
         console.error('Failed to load master dataset after retries:', err);
         setDatasetError(String(err));
         setDatasetReady(true);
@@ -128,36 +233,47 @@ function App() {
       });
   };
 
+  // Device data is only fetched once someone is signed in — the API refuses it otherwise.
   useEffect(() => {
-    attemptLoad();
+    if (authenticated) attemptLoad();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authenticated]);
 
   const handleRetryClick = () => {
     setRetrying(true);
     attemptLoad();
   };
 
-  const handleLogin = () => {
-    sessionStorage.setItem(AUTH_KEY, 'true');
-    setAuthenticated(true);
+  const handleLogin = (signedIn: AuthUser) => {
+    setLoginNotice(null);
+    setUser(signedIn);
+    navigate('/', { replace: true });
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem(AUTH_KEY);
-    setAuthenticated(false);
-    navigate('/login');
-  };
+  const handleLogout = () => signOut(null);
+
+  if (!authenticated) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login onLogin={handleLogin} notice={loginNotice} />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
 
   if (!datasetReady) {
     return <DatasetLoadingScreen error={datasetError} />;
   }
 
   return (
-    <AuthContext.Provider value={{ authenticated, logout: handleLogout }}>
+    <AuthContext.Provider value={{ authenticated, user, logout: handleLogout }}>
       {datasetError && <FallbackDataBanner onRetry={handleRetryClick} retrying={retrying} />}
+      {DEMO_MODE && !datasetError && <DemoModeBanner />}
+      {!DEMO_MODE && !datasetError && datasetSource === 'snapshot' && (
+        <SnapshotModeBanner onRetry={handleRetryClick} retrying={retrying} />
+      )}
       <Routes>
-        <Route path="/login" element={authenticated ? <Navigate to="/" replace /> : <Login onLogin={handleLogin} />} />
+        <Route path="/login" element={<Navigate to="/" replace />} />
         <Route
           path="/"
           element={
@@ -207,6 +323,8 @@ function App() {
           element={<Navigate to="/sim-applet" replace state={{ tab: 'default-mapping' }} />}
         />
       </Routes>
+      {/* Outside the routes so the conversation survives moving between pages. */}
+      <Chatbot />
     </AuthContext.Provider>
   );
 }

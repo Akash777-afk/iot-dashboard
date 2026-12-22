@@ -4,6 +4,7 @@ import { AppLayout } from '../../layout/AppLayout';
 import { KpiCard } from '../../components/KpiCard';
 import { DonutChart, type DonutChartSegment } from '../../components/charts/DonutChart';
 import { BarChart } from '../../components/charts/BarChart';
+import { DeviceTypePieChart, type DeviceTypePieSlice } from '../../components/charts/DeviceTypePieChart';
 import { icons } from '../../assets/icons';
 import { type KpiCardData } from '../../data/meters';
 import { useDataVersion } from '../../hooks/useDataVersion';
@@ -36,6 +37,28 @@ const DEVICE_STATUS_COLORS: Record<DeviceStatus, string> = {
   'Out of Reach': 'var(--color-chart-navy-step-2)',
   Blacklisted: 'var(--color-chart-blue-light)',
 };
+
+// Mock data for the Regional Footprint and Network Signal Quality cards — not yet derived from master
+// data, so these are static placeholders. Each set sums to the default 100,114-device fleet.
+const MOCK_REGION_COUNTS: { city: string; count: number }[] = [
+  { city: 'Chennai', count: 21_480 },
+  { city: 'Bengaluru', count: 18_215 },
+  { city: 'Mumbai', count: 16_940 },
+  { city: 'Delhi', count: 15_372 },
+  { city: 'Hyderabad', count: 11_806 },
+  { city: 'Pune', count: 9_127 },
+  { city: 'Kolkata', count: 7_174 },
+];
+const MOCK_REGION_TOTAL = MOCK_REGION_COUNTS.reduce((sum, r) => sum + r.count, 0);
+
+const MOCK_SIGNAL_BANDS: { label: string; range: string; count: number; color: string }[] = [
+  { label: 'Excellent', range: '> 13 dB', count: 41_047, color: 'var(--color-primary-navy)' },
+  { label: 'Good', range: '5–13 dB', count: 33_038, color: 'var(--color-chart-navy-step-1)' },
+  { label: 'Fair', range: '0–5 dB', count: 17_019, color: 'var(--color-chart-navy-step-2)' },
+  { label: 'Poor', range: '< 0 dB', count: 9_010, color: 'var(--color-chart-blue-light)' },
+];
+const MOCK_SIGNAL_TOTAL = MOCK_SIGNAL_BANDS.reduce((sum, b) => sum + b.count, 0);
+const MOCK_AVG_SINR_DB = 9.4;
 
 // Same navy -> light-blue ramp as the status colors above, spread evenly over `count` steps so the
 // Device Type bars (sorted largest first) darken with share.
@@ -137,7 +160,7 @@ export function Dashboard() {
     () => DEVICE_TYPES.map((t) => ({ type: t, count: typeCounts[t] ?? 0 })).sort((a, b) => b.count - a.count),
     [typeCounts]
   );
-  const statusChartData = DEVICE_STATUS_ORDER.map((status) => statusCounts[status] ?? 0);
+  const statusChartData =DEVICE_STATUS_ORDER.map((status) => statusCounts[status] ?? 0);
   const statusChartLabels = [...DEVICE_STATUS_ORDER] as string[];
   const statusChartColors = DEVICE_STATUS_ORDER.map((status) => DEVICE_STATUS_COLORS[status]);
 
@@ -155,6 +178,14 @@ export function Dashboard() {
       detail: [`${blacklistedCount.toLocaleString()} devices`, formatPercent(blacklistedCount, fleetTotal)],
     },
   ];
+
+  const regionSegments: DeviceTypePieSlice[] = MOCK_REGION_COUNTS.map((row, i) => ({
+    label: row.city,
+    value: row.count,
+    color: rampColor(i, MOCK_REGION_COUNTS.length),
+    critical: 0,
+    warning: 0,
+  }));
 
   const lastUpdatedLabel = useMemo(
     () => lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -195,30 +226,138 @@ export function Dashboard() {
         <div className={styles.fleetGrid}>
           <div className={styles.fleetCard}>
             <h3 className={styles.fleetCardTitle}>
-              <icons.shieldCheck className={styles.fleetCardIcon} />
-              Security Posture
+              <icons.trend className={styles.fleetCardIcon} />
+              Network Signal Quality
             </h3>
-            <p className={styles.fleetCardSubtitle}>Whitelist vs blacklist status of IoT devices</p>
+            <p className={styles.fleetCardSubtitle}>SINR bands across reporting devices</p>
+
+            <div className={styles.signalSummary}>
+              <div>
+                <span className={styles.signalSummaryValue}>{MOCK_AVG_SINR_DB} dB</span>
+                <span className={styles.signalSummaryCaption}>Average SINR</span>
+              </div>
+              <div>
+                <span className={styles.signalSummaryValue}>
+                  {formatPercent(MOCK_SIGNAL_BANDS[0].count + MOCK_SIGNAL_BANDS[1].count, MOCK_SIGNAL_TOTAL)}
+                </span>
+                <span className={styles.signalSummaryCaption}>Good or better</span>
+              </div>
+            </div>
+
+            <div className={styles.stackedBar}>
+              {MOCK_SIGNAL_BANDS.map((band) => (
+                <div
+                  key={band.label}
+                  className={styles.stackedBarSegment}
+                  style={{ width: `${(band.count / MOCK_SIGNAL_TOTAL) * 100}%`, background: band.color }}
+                  title={`${band.label}: ${band.count.toLocaleString()}`}
+                />
+              ))}
+            </div>
+
+            <ul className={styles.signalLegend}>
+              {MOCK_SIGNAL_BANDS.map((band) => (
+                <li key={band.label} className={styles.distributionLegendItem}>
+                  <span className={styles.legendLabelRow}>
+                    <span className={styles.legendSwatch} style={{ background: band.color }} />
+                    <span className={styles.legendLabel}>{band.label}</span>
+                    <span className={styles.legendValue}>{band.range}</span>
+                  </span>
+                  <span className={styles.legendValue}>
+                    {band.count.toLocaleString()} &middot; {formatPercent(band.count, MOCK_SIGNAL_TOTAL)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className={styles.fleetCard}>
+            <h3 className={styles.fleetCardTitle}>
+              <icons.mapPin className={styles.fleetCardIcon} />
+              Regional Footprint
+            </h3>
+            <p className={styles.fleetCardSubtitle}>Device distribution across {MOCK_REGION_COUNTS.length} operating cities</p>
 
             <div className={styles.donutLayout}>
-              <DonutChart
-                segments={securitySegments}
-                centerLabel={{ value: fleetTotal.toLocaleString(), caption: 'Devices' }}
-              />
-              <ul className={styles.distributionLegend}>
-                {securitySegments.map((seg) => (
-                  <li key={seg.label} className={styles.distributionLegendItem}>
-                    <span className={styles.legendLabelRow}>
-                      <span className={styles.legendSwatch} style={{ background: seg.color }} />
-                      <span className={styles.legendLabel}>{seg.label}</span>
-                    </span>
+              <DeviceTypePieChart slices={regionSegments} valueLabel="Devices" ariaLabel="Devices by city pie chart" />
+              <ul className={styles.regionLegend}>
+                {regionSegments.map((seg) => (
+                  <li key={seg.label} className={styles.regionLegendItem}>
+                    <span className={styles.legendSwatch} style={{ background: seg.color }} />
+                    <span className={styles.legendLabel}>{seg.label}</span>
                     <span className={styles.legendValue}>
-                      {seg.value.toLocaleString()} &middot; {formatPercent(seg.value, fleetTotal)}
+                      {seg.value.toLocaleString()} &middot; {formatPercent(seg.value, MOCK_REGION_TOTAL)}
                     </span>
                   </li>
                 ))}
               </ul>
             </div>
+          </div>
+
+          <div className={styles.fleetCard}>
+            <h3 className={styles.fleetCardTitle}>
+              <icons.deviceMonitor className={styles.fleetCardIcon} />
+              Device Status Distribution
+            </h3>
+            <p className={styles.fleetCardSubtitle}>Overall health status of {fleetTotal.toLocaleString()} IoT devices</p>
+
+            <div className={styles.statusChart}>
+              <BarChart
+                data={statusChartData}
+                labels={statusChartLabels}
+                unit=""
+                colors={statusChartColors}
+                fillOpacity={1}
+                topRadius={16}
+                bottomRadius={8}
+                showAxisLabels={false}
+              />
+            </div>
+
+            <ul className={`${styles.distributionLegend} ${styles.statusLegend}`}>
+              {DEVICE_STATUS_ORDER.map((status) => {
+                const count = statusCounts[status] ?? 0;
+                return (
+                  <li key={status} className={styles.distributionLegendItem}>
+                    <span className={styles.legendLabelRow}>
+                      <span className={styles.legendSwatch} style={{ background: DEVICE_STATUS_COLORS[status] }} />
+                      <span className={styles.legendLabel}>{status}</span>
+                    </span>
+                    <span className={styles.legendValue}>
+                      {count.toLocaleString()} &middot; {formatPercent(count, fleetTotal)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div className={styles.fleetCard}>
+            <h3 className={styles.fleetCardTitle}>
+              <icons.layers className={styles.fleetCardIcon} />
+              Device Type Distribution
+            </h3>
+            <p className={styles.fleetCardSubtitle}>Distribution of {fleetTotal.toLocaleString()} IoT devices by type</p>
+
+            <ul className={styles.barList}>
+              {deviceTypeRows.map((row, i) => (
+                <li key={row.type} className={styles.barListRow}>
+                  <span className={styles.barListLabel} title={row.type}>{row.type}</span>
+                  <div className={styles.barListTrack}>
+                    <div
+                      className={styles.barListFill}
+                      style={{
+                        width: `${(row.count / fleetTotal) * 100}%`,
+                        background: rampColor(i, deviceTypeRows.length),
+                      }}
+                    />
+                  </div>
+                  <span className={styles.barListValue}>
+                    {row.count.toLocaleString()} &middot; {formatPercent(row.count, fleetTotal)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div className={styles.fleetCard}>
@@ -265,68 +404,30 @@ export function Dashboard() {
 
           <div className={styles.fleetCard}>
             <h3 className={styles.fleetCardTitle}>
-              <icons.deviceMonitor className={styles.fleetCardIcon} />
-              Device Status Distribution
+              <icons.shieldCheck className={styles.fleetCardIcon} />
+              Security Posture
             </h3>
-            <p className={styles.fleetCardSubtitle}>Overall health status of {fleetTotal.toLocaleString()} IoT devices</p>
+            <p className={styles.fleetCardSubtitle}>Whitelist vs blacklist status of IoT devices</p>
 
-            <div className={styles.statusChart}>
-              <BarChart
-                data={statusChartData}
-                labels={statusChartLabels}
-                unit=""
-                colors={statusChartColors}
-                fillOpacity={1}
-                topRadius={16}
-                bottomRadius={8}
-                showAxisLabels={false}
+            <div className={styles.donutLayout}>
+              <DonutChart
+                segments={securitySegments}
+                centerLabel={{ value: fleetTotal.toLocaleString(), caption: 'Devices' }}
               />
-            </div>
-
-            <ul className={styles.distributionLegend}>
-              {DEVICE_STATUS_ORDER.map((status) => {
-                const count = statusCounts[status] ?? 0;
-                return (
-                  <li key={status} className={styles.distributionLegendItem}>
+              <ul className={styles.distributionLegend}>
+                {securitySegments.map((seg) => (
+                  <li key={seg.label} className={styles.distributionLegendItem}>
                     <span className={styles.legendLabelRow}>
-                      <span className={styles.legendSwatch} style={{ background: DEVICE_STATUS_COLORS[status] }} />
-                      <span className={styles.legendLabel}>{status}</span>
+                      <span className={styles.legendSwatch} style={{ background: seg.color }} />
+                      <span className={styles.legendLabel}>{seg.label}</span>
                     </span>
                     <span className={styles.legendValue}>
-                      {count.toLocaleString()} &middot; {formatPercent(count, fleetTotal)}
+                      {seg.value.toLocaleString()} &middot; {formatPercent(seg.value, fleetTotal)}
                     </span>
                   </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div className={styles.fleetCard}>
-            <h3 className={styles.fleetCardTitle}>
-              <icons.layers className={styles.fleetCardIcon} />
-              Device Type Distribution
-            </h3>
-            <p className={styles.fleetCardSubtitle}>Distribution of {fleetTotal.toLocaleString()} IoT devices by type</p>
-
-            <ul className={styles.barList}>
-              {deviceTypeRows.map((row, i) => (
-                <li key={row.type} className={styles.barListRow}>
-                  <span className={styles.barListLabel} title={row.type}>{row.type}</span>
-                  <div className={styles.barListTrack}>
-                    <div
-                      className={styles.barListFill}
-                      style={{
-                        width: `${(row.count / fleetTotal) * 100}%`,
-                        background: rampColor(i, deviceTypeRows.length),
-                      }}
-                    />
-                  </div>
-                  <span className={styles.barListValue}>
-                    {row.count.toLocaleString()} &middot; {formatPercent(row.count, fleetTotal)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </div>

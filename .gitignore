@@ -34,3 +34,14 @@ master-dataset.csv
 # Root-level copy is only a companion file for the standalone SIM-Applet-Operations.html
 # deliverable, not used by the Vite app — public/master-dataset-100114.csv is the one that ships.
 /master-dataset-100114.csv
+
+# Python backend
+backend/.venv/
+backend/.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+
+# TypeScript incremental build cache
+*.tsbuildinfo
