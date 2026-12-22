@@ -278,7 +278,7 @@ export function Dashboard() {
             </h3>
             <p className={styles.fleetCardSubtitle}>Device distribution across {MOCK_REGION_COUNTS.length} operating cities</p>
 
-            <div className={styles.donutLayout}>
+            <div className={`${styles.donutLayout} ${styles.regionLayout}`}>
               <DeviceTypePieChart slices={regionSegments} valueLabel="Devices" ariaLabel="Devices by city pie chart" />
               <ul className={styles.regionLegend}>
                 {regionSegments.map((seg) => (

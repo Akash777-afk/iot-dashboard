@@ -173,11 +173,11 @@
   margin-bottom: 9px;
 }
 
-/* Four equal columns so each entry sits under its own bar and never wraps 3+1; drops to 2x2 on phones. */
+/* 2x2 grid: four columns left "Out of Reach" colliding with "Blacklisted" in a one-third-width card. */
 .statusLegend {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 12px;
 }
 
 .statusLegend .distributionLegendItem {
@@ -186,12 +186,6 @@
 
 .statusLegend .legendLabel {
   white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .statusLegend {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Shared distribution legend — used by Device Status Distribution and Security Posture */
@@ -387,6 +381,28 @@
 
 .regionLegendItem .legendValue {
   margin-left: auto;
+}
+
+/* City list sits beside the pie (not under it) so this card isn't taller than its row-mates. */
+.regionLayout {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+
+.regionLayout .regionLegend {
+  flex: 1 1 0;
+  gap: 8px;
+}
+
+.regionLayout .regionLegendItem {
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 420px) {
+  .regionLayout {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }
 
 /* Module 6 — Network Signal Quality */
