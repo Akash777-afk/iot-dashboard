@@ -27,6 +27,16 @@ def ensure_database_exists() -> None:
     url = make_url(settings.sqlalchemy_url())
     if not url.drivername.startswith("postgresql"):
         return
+    # Hosted databases (Neon etc.) already exist and may not offer a "postgres" database to
+    # connect to, so only try creating it if connecting to the target fails.
+    probe = create_engine(url)
+    try:
+        with probe.connect():
+            return
+    except OperationalError:
+        pass
+    finally:
+        probe.dispose()
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as conn:

@@ -32,7 +32,13 @@ class Settings(BaseSettings):
 
     def sqlalchemy_url(self, database: str | None = None) -> URL | str:
         if self.database_url:
-            return self.database_url
+            url = self.database_url.strip()
+            # Hosted providers (Neon, Render, Supabase...) hand out postgres:// or postgresql://
+            # links; point those at the psycopg 3 driver we install.
+            for prefix in ("postgres://", "postgresql://"):
+                if url.startswith(prefix):
+                    return "postgresql+psycopg://" + url[len(prefix):]
+            return url
         # URL.create escapes special characters in the password for us.
         return URL.create(
             "postgresql+psycopg",

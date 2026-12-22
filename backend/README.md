@@ -84,3 +84,26 @@ JSON keys are camelCase to match the frontend's `MasterRecord` type.
 ```
 
 Tests use a temporary SQLite file loaded with the real CSV, so they don't need PostgreSQL running.
+
+## Hosting online (Neon + Render + Vercel)
+
+| Piece | Service | Free tier notes |
+|---|---|---|
+| Database | [Neon](https://neon.tech) PostgreSQL | 0.5 GB; the dataset uses ~40 MB |
+| Backend | [Render](https://render.com) web service, set up from `render.yaml` | Sleeps after 15 min idle; the first request after that takes ~1 min |
+| Frontend | Vercel (unchanged) | Needs `VITE_API_BASE_URL` |
+
+1. **Neon:** create a project (region: Asia Pacific / Singapore) and copy its connection string.
+   Save it as one line in `backend/.env.neon` (git-ignored): `DATABASE_URL=postgresql://...`
+2. **Load data + create a user in Neon** (PowerShell, from `backend/`):
+   ```powershell
+   $env:DATABASE_URL = (Get-Content .env.neon) -replace '^DATABASE_URL=', ''
+   .venv\Scripts\python -m scripts.init_db
+   .venv\Scripts\python -m scripts.create_user admin --role admin
+   Remove-Item Env:DATABASE_URL
+   ```
+3. **Render:** New → Blueprint → this repo. Enter `DATABASE_URL` (the Neon string) and
+   `CORS_ORIGINS` (e.g. `["https://your-site.vercel.app"]`). Check
+   `https://<service>.onrender.com/api/health` shows 100114 devices.
+4. **Vercel:** Settings → Environment Variables → `VITE_API_BASE_URL` =
+   `https://<service>.onrender.com`, then redeploy.
