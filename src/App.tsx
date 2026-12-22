@@ -7,6 +7,7 @@ import { Devices } from './pages/Devices/Devices';
 import { DeviceDetail } from './pages/DeviceDetail/DeviceDetail';
 import { SimApplet } from './pages/SimApplet/SimApplet';
 import { Analytics } from './pages/Analytics/Analytics';
+import { Chatbot } from './components/Chatbot/Chatbot';
 import { loadRealDataset, SessionExpiredError, type DatasetSource } from './data/realDataset';
 import { resetToDefaultDataset } from './data/devices';
 import {
@@ -322,6 +323,8 @@ function App() {
           element={<Navigate to="/sim-applet" replace state={{ tab: 'default-mapping' }} />}
         />
       </Routes>
+      {/* Outside the routes so the conversation survives moving between pages. */}
+      <Chatbot />
     </AuthContext.Provider>
   );
 }
